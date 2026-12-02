@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Cashie</title>
-<meta name="app-version" content="2026-11-27.1">
+<meta name="app-version" content="2026-11-29.1">
 <meta name="apple-mobile-web-app-title" content="Cashie">
 <meta name="application-name" content="Cashie">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -497,15 +497,39 @@ const dmy=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return p(d.getD
 const ts=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())};
 async function stjson(){save();const all={};try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);all[k]=localStorage.getItem(k)}}catch(e){all.fin1=JSON.stringify(S)}
 const ok=await stsave('finance-data_'+ts()+'.json',JSON.stringify({app:'finance-tracker',version:1,exportedAt:new Date().toISOString(),data:all},null,1));if(ok)fo('Data exported')}
-async function stpdf(){try{const ok=await stsave('Cashie report_'+dmy()+'.pdf',new Blob([mkpdf()],{type:'application/pdf'}));if(ok)fo('PDF exported')}catch(e){fo('Could not create the PDF.')}}
+function stpdf(){const d=S.tx.filter(x=>x.date).map(x=>x.date).sort();if(!d.length){fo('No transactions to export');return}
+const chip=(t,k)=>`<button type="button" onclick="xr('${k}')" style="width:auto;margin:0;padding:6px 10px;font-size:12px;font-weight:600;border-radius:999px">${t}</button>`;
+modal(`<h3>Export readable data</h3><div style="display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px">${chip('All data','a')}${chip('This month','m')}${chip('This year','y')}</div><div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px"><label>From<input id="xf" type="date" value="${d[0]}" oninput="xcnt()" onchange="xcnt()" style="width:100%;min-width:0;box-sizing:border-box;-webkit-appearance:none;appearance:none;font-size:14px;padding:8px 6px"></label><label>To<input id="xt" type="date" value="${d[d.length-1]}" oninput="xcnt()" onchange="xcnt()" style="width:100%;min-width:0;box-sizing:border-box;-webkit-appearance:none;appearance:none;font-size:14px;padding:8px 6px"></label></div><p id="xn" class="mut" style="margin:8px 0"></p><button class="pri" onclick="stpdfgo()">Save file</button><button onclick="closeM()">Cancel</button>`);xcnt()}
+function xr(k){const dd=new Date(),y=dd.getFullYear(),m=dd.getMonth(),p=n=>String(n).padStart(2,'0'),ymd=(a,b,c)=>a+'-'+p(b+1)+'-'+p(c),all=S.tx.filter(x=>x.date).map(x=>x.date).sort();let a=all[0],b=all[all.length-1];
+if(k=='m'){a=ymd(y,m,1);b=ymd(y,m,new Date(y,m+1,0).getDate())}
+if(k=='l'){const e=new Date(y,m,0);a=ymd(e.getFullYear(),e.getMonth(),1);b=ymd(e.getFullYear(),e.getMonth(),e.getDate())}
+if(k=='y'){a=y+'-01-01';b=y+'-12-31'}
+$('#xf').value=a;$('#xt').value=b;xcnt()}
+function xin(){let a=($('#xf')||{}).value||'',b=($('#xt')||{}).value||'';if(a&&b&&a>b)[a,b]=[b,a];return{a,b,n:S.tx.filter(t=>t.date&&(!a||t.date>=a)&&(!b||t.date<=b)).length}}
+function xcnt(){const r=xin(),e=$('#xn');if(e)e.textContent=r.n+' transaction'+(r.n==1?'':'s')+' in this period'}
+async function stpdfgo(){const r=xin();if(!r.n){fo('No transactions in that period');return}
+try{const ok=await stsave('Cashie report_'+dmy()+'.pdf',new Blob([mkpdf(r.a,r.b)],{type:'application/pdf'}));if(ok){closeM();fo('PDF exported')}}catch(e){fo('Could not create the PDF.')}}
+function stfp(t){return[t.type,t.date,Math.round((+t.amt||0)*100),String(t.cat||'').toLowerCase(),String(t.desc||'').trim().toLowerCase(),t.method||''].join('|')}
+function stplan(st){const ids=new Set(S.tx.map(t=>t.id)),idfp={},cnt={};S.tx.forEach(t=>{const k=stfp(t);idfp[t.id]=k;cnt[k]=(cnt[k]||0)+1});const n=[],rest=[];let dup=0;
+st.tx.forEach(t=>{if(ids.has(t.id)){const lk=idfp[t.id];if(cnt[lk]>0)cnt[lk]--;dup++}else rest.push(t)});
+rest.forEach(t=>{const k=stfp(t);if(cnt[k]>0){cnt[k]--;dup++}else n.push(t)});
+let ex=0;const add=(a,b)=>{const h=new Set(a||[]);(b||[]).forEach(x=>{if(!h.has(x)){h.add(x);ex++}})};add(S.cats,st.cats);add(S.units,st.units);
+['sal','ls','sp','ml','pl'].forEach(k=>{const h=new Set((S[k]||[]).map(x=>x.id||x.d+'|'+x.amt));(st[k]||[]).forEach(x=>{const q=x.id||x.d+'|'+x.amt;if(!h.has(q)){h.add(q);ex++}})});
+return{n,dup,ex}}
+function stdomerge(st,pl){const ids=new Set(S.tx.map(t=>t.id));pl.n.forEach(t=>{const x=Object.assign({},t);if(ids.has(x.id))x.id='m'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);ids.add(x.id);S.tx.push(x)});
+S.cats=[...new Set((S.cats||[]).concat(st.cats||[]))];S.units=[...new Set((S.units||[]).concat(st.units||[]))];
+['sal','ls','sp','ml','pl'].forEach(k=>{const h=new Set((S[k]||[]).map(x=>x.id||x.d+'|'+x.amt));(st[k]||[]).forEach(x=>{const q=x.id||x.d+'|'+x.amt;if(!h.has(q)){h.add(q);(S[k]=S[k]||[]).push(x)}})});
+S.stc=S.stc||{};Object.entries(st.stc||{}).forEach(([mo,v])=>{if(!S.stc[mo])S.stc[mo]=v});
+save();render();fo('Added '+pl.n.length+' new entr'+(pl.n.length==1?'y':'ies')+', skipped '+pl.dup)}
 function stimp(inp){const f=inp.files[0];inp.value='';if(!f)return;const fr=new FileReader();fr.onload=()=>{let o;try{o=JSON.parse(fr.result)}catch(e){o=null}
 let ent=null;if(o&&typeof o=='object'){if(o.data&&typeof o.data=='object'&&!Array.isArray(o.data))ent=Object.entries(o.data).map(([k,v])=>[k,typeof v=='string'?v:JSON.stringify(v)]);else if(Array.isArray(o.tx))ent=[['fin1',JSON.stringify(o)]]}
 let st=null;if(ent){const m=ent.find(e=>e[0]=='fin1');if(m){try{st=JSON.parse(m[1])}catch(e){st=null}}}
 if(!ent||!st||!Array.isArray(st.tx))return sdlg('This file is not a valid backup from this app.',[{t:'OK',p:1}]);
-const fm=ent.find(e=>e[0]=='fin1');st.seeded=1;st.seeded2=1;fm[1]=JSON.stringify(st);
-sdlg('<b>Restore this backup?</b><br>It contains '+st.tx.length+' transactions and will replace the data on this device.',[{t:'Cancel'},{t:'Confirm',p:1,f:()=>{LOCK=true;try{ent.forEach(([k,v])=>localStorage.setItem(k,v))}catch(e){LOCK=false;return fo('Could not write to browser storage.')}setTimeout(()=>{LOCK=false},4000);location.reload()}}])};fr.onerror=()=>fo('Could not read that file.');fr.readAsText(f)}
+const fm=ent.find(e=>e[0]=='fin1');const pl=stplan(st);st.seeded=1;st.seeded2=1;fm[1]=JSON.stringify(st);
+const rep=()=>sdlg('<b>Replace everything?</b><br>All data on this device will be overwritten with the '+st.tx.length+' transactions in this file. Entries that exist only on this device will be lost.',[{t:'Cancel'},{t:'Replace all',p:1,red:1,f:()=>{LOCK=true;try{ent.forEach(([k,v])=>localStorage.setItem(k,v))}catch(e){LOCK=false;return fo('Could not write to browser storage.')}setTimeout(()=>{LOCK=false},4000);location.reload()}}]);
+sdlg('<b>Import backup</b><br>The file has '+st.tx.length+' transactions: <b>'+pl.n.length+' new</b>, '+pl.dup+' already on this device (will be skipped)'+(pl.ex?'<br>Also '+pl.ex+' new categor'+(pl.ex==1?'y':'ies')+', unit'+(pl.ex==1?'':'s')+' or saved item'+(pl.ex==1?'':'s')+'.':'.'),[{t:'Cancel'},{t:'Replace all\u2026',f:rep}].concat(pl.n.length||pl.ex?[{t:'Merge new only',p:1,f:()=>stdomerge(st,pl)}]:[]))};fr.onerror=()=>fo('Could not read that file.');fr.readAsText(f)}
 function streset(){sdlg('<b>Clear all transactions data?</b><br>This action cannot be undone.',[{t:'Cancel'},{t:'Confirm',p:1,red:1,f:()=>{S.tx=[];S.stc={};save();setClose();render();fo('All transactions cleared')}}])}
-function mkpdf(){const W=595,H=842,M=40,pg=[],MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];let cur,y;
+function mkpdf(from,to){const W=595,H=842,M=40,pg=[],MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];let cur,y;
 const esc=t=>String(t).replace(/[\u2018\u2019]/g,"'").replace(/[\u201C\u201D]/g,'"').replace(/[\u2013\u2014]/g,'-').replace(/[^\x20-\x7E]/g,'?').replace(/([()\\])/g,'\\$1'),
 cw=ch=>/\d/.test(ch)?.556:ch=='.'||ch==','||ch==' '?.278:ch=='-'?.333:ch=='M'?.833:ch=='R'?.722:.5,tw=(t,z)=>[...String(t)].reduce((a,c)=>a+cw(c),0)*z,
 T=(x,yy,t,z,b,al)=>{const X=al=='r'?x-tw(esc(t),z):x;cur.push(`BT /F${b?2:1} ${z} Tf ${X.toFixed(1)} ${yy} Td (${esc(t)}) Tj ET`)},
@@ -515,14 +539,14 @@ need=n=>{if(y<M+n)np()},
 head=t=>{need(60);y-=14;T(M,y,t,13,1);y-=6;L(y);y-=14},
 fm=a=>(a<0?'-':'')+'RM '+nf(Math.abs(a)),
 row=(cols,b,z)=>{need(20);cols.forEach(c=>T(c[0],y,String(c[1]).slice(0,c[3]||99),z||9,b,c[2]));y-=z?z+5:14};
-np();T(M,y,'Personal Finance Records',20,1);T(W-M,y,'Generated '+fd(today()),9,0,'r');y-=28;
-const tx=S.tx.filter(t=>t.date).slice().sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0),sum=(f)=>R(f.reduce((a,t)=>a+t.amt,0)),
+np();T(M,y,'Personal Finance Records',20,1);T(W-M,y,'Generated '+fd(today()),9,0,'r');y-=28;T(M,y+8,from||to?'Period: '+(from?fd(from):'first record')+' to '+(to?fd(to):'latest record'):'Period: all data',9,0);y-=10;
+const tx=S.tx.filter(t=>t.date&&(!from||t.date>=from)&&(!to||t.date<=to)).slice().sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0),sum=(f)=>R(f.reduce((a,t)=>a+t.amt,0)),
 grp=(k)=>{const o={};tx.forEach(t=>{const key=k(t);(o[key]=o[key]||{i:0,e:0})[t.type=='inc'?'i':'e']+=t.amt});return o};
 head('Summary by month');row([[M,'Month'],[300,'Income',"r"],[400,'Expenses','r'],[W-M,'Net','r']],1);L(y+10);
 const gm=grp(t=>t.date.slice(0,7));Object.keys(gm).sort().forEach(k=>{const g=gm[k];row([[M,MN[+k.slice(5)-1]+' '+k.slice(0,4)],[300,fm(R(g.i)),'r'],[400,fm(R(g.e)),'r'],[W-M,fm(R(g.i-g.e)),'r']])});
 head('Yearly totals');row([[M,'Year'],[300,'Income','r'],[400,'Expenses','r'],[W-M,'Net','r']],1);L(y+10);
 const gy=grp(t=>t.date.slice(0,4));Object.keys(gy).sort().forEach(k=>{const g=gy[k];row([[M,k],[300,fm(R(g.i)),'r'],[400,fm(R(g.e)),'r'],[W-M,fm(R(g.i-g.e)),'r']])});
-['exp','inc'].forEach(ty=>{const o={};tx.filter(t=>t.type==ty).forEach(t=>{o[t.cat]=(o[t.cat]||0)+t.amt});head((ty=='exp'?'Expenses':'Income')+' by category (all time)');Object.entries(o).sort((a,b)=>b[1]-a[1]).forEach(([k,v])=>row([[M,k],[W-M,fm(R(v)),'r']]))});
+['exp','inc'].forEach(ty=>{const o={};tx.filter(t=>t.type==ty).forEach(t=>{o[t.cat]=(o[t.cat]||0)+t.amt});head((ty=='exp'?'Expenses':'Income')+' by category'+(from||to?' (selected period)':' (all time)'));Object.entries(o).sort((a,b)=>b[1]-a[1]).forEach(([k,v])=>row([[M,k],[W-M,fm(R(v)),'r']]))});
 const MF=['January','February','March','April','May','June','July','August','September','October','November','December'],
 hdr=()=>{row([[M,'Date'],[80,'Category'],[168,'Description'],[290,'Method'],[338,'Cashback cat.'],[470,'Amount','r'],[W-M,'Bank charged','r']],1,8);L(y+9)},
 cc=t=>t.type=='exp'&&CC.includes(t.method),sg=t=>(t.type=='inc'?'':'-');
